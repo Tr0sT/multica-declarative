@@ -9,7 +9,26 @@ import (
 	"testing"
 )
 
-const agentEnvHelp = "Read an agent's environment.\n\nUsage:\n  multica agent env get <agent-id> [flags]\n\nFlags:\n  -h, --help            help for get\n      --output string   Output format (default json)\n"
+// The official CLI's leafHelpTemplate uses gh-style headings, not Cobra's
+// default template. Keep this fixture shaped like the real command's help.
+const agentEnvHelp = `Print an agent's custom_env as a JSON map
+
+USAGE
+  multica agent env get <agent-id> [flags]
+
+FLAGS
+      --output string   Output format: json or table (default "json")
+
+INHERITED FLAGS
+  --help   Show help for command
+
+LEARN MORE
+  Use multica <command> <subcommand> --help for more information about a command.
+`
+
+func agentEnvHelpWithFlag(flag string) string {
+	return strings.Replace(agentEnvHelp, "\nINHERITED FLAGS", "      "+flag+"\n\nINHERITED FLAGS", 1)
+}
 
 type agentEnvRunner struct {
 	help, output, stderr string
@@ -31,9 +50,11 @@ func TestGetAgentEnvUsesSelectedCLICapabilities(t *testing.T) {
 		reveal     bool
 	}{
 		{"legacy", agentEnvHelp, false},
-		{"modern", agentEnvHelp + "      --show-values     Print values in cleartext\n", true},
+		{"modern", agentEnvHelpWithFlag("--show-values     Print values in cleartext"), true},
+		{"cobra-headings", strings.NewReplacer("USAGE", "Usage:", "FLAGS", "Flags:").Replace(agentEnvHelpWithFlag("--show-values   reveal")), true},
 		{"description-only", "A newer CLI supports --show-values.\n" + agentEnvHelp, false},
-		{"similarly-named-flag", agentEnvHelp + "      --show-values-file string   File path\n", false},
+		{"example-only", agentEnvHelp + "\nEXAMPLES\n  --show-values   reveal\n", false},
+		{"similarly-named-flag", agentEnvHelpWithFlag("--show-values-file string   File path"), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := &agentEnvRunner{help: tc.help, output: `{"custom_env":{"TOKEN":"synthetic-secret","EMPTY":"","LITERAL":"****"}}`}
@@ -70,9 +91,10 @@ func TestGetAgentEnvFailsClosedWithoutLeakingDiagnostics(t *testing.T) {
 	}{
 		{"probe-failure", agentEnvRunner{helpErr: errors.New("synthetic-secret"), stderr: "synthetic-secret"}, 1, "cannot inspect"},
 		{"empty-help", agentEnvRunner{}, 1, "unrecognized help"},
-		{"wrong-command-help", agentEnvRunner{help: "Usage:\n multica agent get <agent-id> [flags]\n"}, 1, "unrecognized help"},
-		{"modern-permission-failure", agentEnvRunner{help: agentEnvHelp + "      --show-values   reveal\n", readErr: errors.New("synthetic-secret"), stderr: "HTTP 403 synthetic-secret"}, 2, "environment read failed"},
-		{"modern-flag-failure", agentEnvRunner{help: agentEnvHelp + "      --show-values   reveal\n", readErr: errors.New("unknown flag: --show-values")}, 2, "environment read failed"},
+		{"wrong-command-help", agentEnvRunner{help: strings.Replace(agentEnvHelp, "agent env get", "agent get", 1)}, 1, "unrecognized help"},
+		{"missing-flags-section", agentEnvRunner{help: "USAGE\n  multica agent env get <agent-id> [flags]\n"}, 1, "unrecognized help"},
+		{"modern-permission-failure", agentEnvRunner{help: agentEnvHelpWithFlag("--show-values   reveal"), readErr: errors.New("synthetic-secret"), stderr: "HTTP 403 synthetic-secret"}, 2, "environment read failed"},
+		{"modern-flag-failure", agentEnvRunner{help: agentEnvHelpWithFlag("--show-values   reveal"), readErr: errors.New("unknown flag: --show-values")}, 2, "environment read failed"},
 		{"legacy-server-failure", agentEnvRunner{help: agentEnvHelp, readErr: errors.New("synthetic-secret"), stderr: "HTTP 500 synthetic-secret"}, 2, "environment read failed"},
 		{"malformed-json", agentEnvRunner{help: agentEnvHelp, output: `{"custom_env":{"TOKEN":"synthetic-secret"}`}, 2, "invalid JSON"},
 		{"invalid-value-type", agentEnvRunner{help: agentEnvHelp, output: `{"custom_env":{"TOKEN":{"synthetic-secret":true}}}`}, 2, "invalid JSON"},

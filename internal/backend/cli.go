@@ -166,17 +166,13 @@ func (c *CLI) GetAgentEnv(id string) (map[string]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot inspect Multica agent env get capabilities; check the selected CLI")
 	}
-	if !strings.Contains(string(help), "Usage:") || !strings.Contains(string(help), "agent env get ") {
+	showValues, recognized := agentEnvHelpCapabilities(string(help))
+	if !recognized {
 		return nil, fmt.Errorf("Multica agent env get returned unrecognized help; use a compatible CLI")
 	}
 	args := []string{"agent", "env", "get", id, "--output", "json"}
-	for _, line := range strings.Split(string(help), "\n") {
-		fields := strings.Fields(line)
-		// Descriptions and examples may mention the flag without declaring it.
-		if len(fields) > 0 && fields[0] == "--show-values" {
-			args = append(args, "--show-values")
-			break
-		}
+	if showValues {
+		args = append(args, "--show-values")
 	}
 	data, err := c.execute(args...)
 	if err != nil {
@@ -195,6 +191,40 @@ func (c *CLI) GetAgentEnv(id string) (map[string]string, error) {
 	}
 	return raw.CustomEnv, nil
 }
+
+// Multica uses gh-style USAGE/FLAGS headings; other compatible builds may use
+// Cobra's Usage:/Flags: headings. Only flag declarations count, not descriptions
+// or examples that happen to mention --show-values.
+func agentEnvHelpCapabilities(help string) (showValues, recognized bool) {
+	section := ""
+	usage, flags := false, false
+	for _, line := range strings.Split(help, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if line[0] != ' ' && line[0] != '\t' {
+			section = strings.ToUpper(strings.TrimSuffix(trimmed, ":"))
+			if section == "FLAGS" {
+				flags = true
+			}
+			continue
+		}
+		fields := strings.Fields(line)
+		switch section {
+		case "USAGE":
+			if len(fields) >= 5 && strings.Join(fields[1:4], " ") == "agent env get" && fields[4] == "<agent-id>" {
+				usage = true
+			}
+		case "FLAGS":
+			if fields[0] == "--show-values" {
+				showValues = true
+			}
+		}
+	}
+	return showValues, usage && flags
+}
+
 func (c *CLI) SetAgentEnv(id, file string) error {
 	var raw json.RawMessage
 	return c.runJSON(&raw, "agent", "env", "set", id, "--custom-env-file", file, "--output", "json")
