@@ -159,17 +159,72 @@ func (c *CLI) ListRuntimes() ([]model.Runtime, error) {
 }
 
 func (c *CLI) GetAgentEnv(id string) (map[string]string, error) {
+	// Newer CLIs mask even JSON output unless explicitly asked for values. Probe
+	// the selected binary rather than its version: stable releases and forks can
+	// expose different flags. Help is local and never reads the environment.
+	help, err := c.execute("agent", "env", "get", "--help")
+	if err != nil {
+		return nil, fmt.Errorf("cannot inspect Multica agent env get capabilities; check the selected CLI")
+	}
+	showValues, recognized := agentEnvHelpCapabilities(string(help))
+	if !recognized {
+		return nil, fmt.Errorf("Multica agent env get returned unrecognized help; use a compatible CLI")
+	}
+	args := []string{"agent", "env", "get", id, "--output", "json"}
+	if showValues {
+		args = append(args, "--show-values")
+	}
+	data, err := c.execute(args...)
+	if err != nil {
+		// Never fall back to a masked read after an authorization/server failure.
+		// Stderr and wrapped process errors can contain values from the response.
+		return nil, fmt.Errorf("Multica agent environment read failed; check CLI/server compatibility, the selected profile and workspace permissions")
+	}
 	var raw struct {
 		CustomEnv map[string]string `json:"custom_env"`
 	}
-	if err := c.runJSON(&raw, "agent", "env", "get", id, "--output", "json"); err != nil {
-		return nil, err
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, fmt.Errorf("Multica agent environment read returned invalid JSON")
 	}
 	if raw.CustomEnv == nil {
 		raw.CustomEnv = map[string]string{}
 	}
 	return raw.CustomEnv, nil
 }
+
+// Multica uses gh-style USAGE/FLAGS headings; other compatible builds may use
+// Cobra's Usage:/Flags: headings. Only flag declarations count, not descriptions
+// or examples that happen to mention --show-values.
+func agentEnvHelpCapabilities(help string) (showValues, recognized bool) {
+	section := ""
+	usage, flags := false, false
+	for _, line := range strings.Split(help, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if line[0] != ' ' && line[0] != '\t' {
+			section = strings.ToUpper(strings.TrimSuffix(trimmed, ":"))
+			if section == "FLAGS" {
+				flags = true
+			}
+			continue
+		}
+		fields := strings.Fields(line)
+		switch section {
+		case "USAGE":
+			if len(fields) >= 5 && strings.Join(fields[1:4], " ") == "agent env get" && fields[4] == "<agent-id>" {
+				usage = true
+			}
+		case "FLAGS":
+			if fields[0] == "--show-values" {
+				showValues = true
+			}
+		}
+	}
+	return showValues, usage && flags
+}
+
 func (c *CLI) SetAgentEnv(id, file string) error {
 	var raw json.RawMessage
 	return c.runJSON(&raw, "agent", "env", "set", id, "--custom-env-file", file, "--output", "json")
