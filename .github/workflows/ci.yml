@@ -84,5 +84,10 @@ jobs:
       - name: Build pinned TeamBridge CLI
         working-directory: .teambridge-cli-source/server
         run: go build -o "$RUNNER_TEMP/multica-teambridge" ./cmd/multica
-      - name: Real fork CLI TeamBridge contracts and round-trip regressions
-        run: MULTICA_BIN="$RUNNER_TEMP/multica-teambridge" make integration-teambridge
+      - name: Real fork CLI core and TeamBridge round-trip regressions
+        # The official job verifies the exact release version and the absence
+        # of TeamBridge. Neither assertion applies to the development fork.
+        run: |
+          MULTICA_BIN="$RUNNER_TEMP/multica-teambridge" go test -race -count=1 \
+            -tags='integration teambridgeintegration' ./... \
+            -skip '^TestOfficialCLI(Contracts|TeamBridgeUnavailableIsExplicitAndReadOnly)$'

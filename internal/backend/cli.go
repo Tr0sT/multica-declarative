@@ -159,11 +159,36 @@ func (c *CLI) ListRuntimes() ([]model.Runtime, error) {
 }
 
 func (c *CLI) GetAgentEnv(id string) (map[string]string, error) {
+	// Newer CLIs mask even JSON output unless explicitly asked for values. Probe
+	// the selected binary rather than its version: stable releases and forks can
+	// expose different flags. Help is local and never reads the environment.
+	help, err := c.execute("agent", "env", "get", "--help")
+	if err != nil {
+		return nil, fmt.Errorf("cannot inspect Multica agent env get capabilities; check the selected CLI")
+	}
+	if !strings.Contains(string(help), "Usage:") || !strings.Contains(string(help), "agent env get ") {
+		return nil, fmt.Errorf("Multica agent env get returned unrecognized help; use a compatible CLI")
+	}
+	args := []string{"agent", "env", "get", id, "--output", "json"}
+	for _, line := range strings.Split(string(help), "\n") {
+		fields := strings.Fields(line)
+		// Descriptions and examples may mention the flag without declaring it.
+		if len(fields) > 0 && fields[0] == "--show-values" {
+			args = append(args, "--show-values")
+			break
+		}
+	}
+	data, err := c.execute(args...)
+	if err != nil {
+		// Never fall back to a masked read after an authorization/server failure.
+		// Stderr and wrapped process errors can contain values from the response.
+		return nil, fmt.Errorf("Multica agent environment read failed; check CLI/server compatibility, the selected profile and workspace permissions")
+	}
 	var raw struct {
 		CustomEnv map[string]string `json:"custom_env"`
 	}
-	if err := c.runJSON(&raw, "agent", "env", "get", id, "--output", "json"); err != nil {
-		return nil, err
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, fmt.Errorf("Multica agent environment read returned invalid JSON")
 	}
 	if raw.CustomEnv == nil {
 		raw.CustomEnv = map[string]string{}

@@ -8,6 +8,13 @@ secrets by default. **Never publish a full snapshot in public Git.** This is a
 snapshot of supported declarative resources, not every internal deployment secret
 or the complete application database.
 
+Full export and comparison of managed environment files request `--show-values`
+when the selected CLI advertises that flag in `agent env get --help`. Older CLIs
+that return complete JSON without the flag remain supported. A failed capability
+probe or environment read aborts the operation; it never retries with masked
+output. The selected profile, workspace and server permissions still apply.
+Secret-read diagnostics never include command output or raw server errors.
+
 ## Omit secret-bearing settings
 
 ```bash

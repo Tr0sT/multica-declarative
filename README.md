@@ -328,8 +328,10 @@ rebinding, and fail-closed behavior for incomplete responses. CI downloads the
 pinned CLI, verifies its SHA-256, and runs these tests with the race detector.
 
 A separate integration job builds the fork revision pinned in
-`integration/multica-teambridge.lock.json` and checks TeamBridge export, image
-transfer and reconciliation through the real fork CLI. See
+`integration/multica-teambridge.lock.json` and runs the core round-trip regressions
+as well as TeamBridge export, image transfer and reconciliation through the real
+fork CLI. This also verifies complete environment exports with the newer CLI's
+default value masking, while the official release job guards older CLI support. See
 [TeamBridge verification](docs/teambridge.md#verification).
 
 The backend is a Go interface. Reconciliation and export are unit-tested without a real workspace;
