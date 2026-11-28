@@ -14,7 +14,7 @@ const agentEnvHelp = "Read an agent's environment.\n\nUsage:\n  multica agent en
 type agentEnvRunner struct {
 	help, output, stderr string
 	helpErr, readErr     error
-	calls               [][]string
+	calls                [][]string
 }
 
 func (r *agentEnvRunner) Run(_ context.Context, _ string, args ...string) ([]byte, []byte, error) {
