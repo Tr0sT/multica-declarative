@@ -21,7 +21,7 @@ The ordinary list endpoint remains secret-free. Full exports fail explicitly
 when either side lacks the contract or the selected human is not an owner/admin. The exact fork revision exercised
 in CI is recorded in
 [`integration/multica-teambridge.lock.json`](../integration/multica-teambridge.lock.json).
-Ordinary upstream compatibility is tested independently with official CLI 0.7.1,
+Ordinary upstream compatibility is tested independently with the official CLI version
 pinned in [`integration/multica.lock.json`](../integration/multica.lock.json).
 
 Check the selected binary and profile:
@@ -221,9 +221,9 @@ are checked against the returned value; a server that ignores the field is not
 reported as success. As with other apply errors, an API failure after a request
 may leave partial changes. No compatibility patch or HTTP fallback is used.
 
-Use the updated fork CLI **and** server. CI pins fork commit
-`6c5856c4a54ffbd296d96b812cb14225fd54e210`, which already implements this setting;
-this repository does not modify the fork.
+Use the updated fork CLI **and** server. CI builds the fork revision pinned in
+[`integration/multica-teambridge.lock.json`](../integration/multica-teambridge.lock.json),
+which implements this setting; this repository does not modify the fork.
 
 ## Credentials and authentication
 
